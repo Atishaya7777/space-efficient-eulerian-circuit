@@ -1,0 +1,168 @@
+import colors from '../styles/colors';
+import { ValidationResult } from '../core/GraphValidation';
+
+interface DiagnosticPanelProps {
+    validation: ValidationResult;
+}
+
+export default function DiagnosticPanel({ validation }: DiagnosticPanelProps) {
+    if (validation.isEulerian) {
+        return null; // Don't show if graph is valid
+    }
+
+    return (
+        <div style={styles.container}>
+            <h3 style={styles.title}>⚠️ Graph Validation Failed</h3>
+
+            {validation.degreeViolations.length > 0 && (
+                <div style={styles.section}>
+                    <h4 style={styles.sectionTitle}>Degree Violations</h4>
+                    <p style={styles.description}>
+                        For an Eulerian cycle to exist, every vertex must have equal in-degree and out-degree.
+                    </p>
+                    <div style={styles.table}>
+                        <div style={styles.tableHeader}>
+                            <span style={styles.tableCell}>Vertex</span>
+                            <span style={styles.tableCell}>In-Degree</span>
+                            <span style={styles.tableCell}>Out-Degree</span>
+                            <span style={styles.tableCell}>Difference</span>
+                        </div>
+                        {validation.degreeViolations.map((v) => (
+                            <div key={v.vertexId} style={styles.tableRow}>
+                                <span style={styles.tableCell}>v{v.vertexId}</span>
+                                <span style={styles.tableCell}>{v.inDegree}</span>
+                                <span style={styles.tableCell}>{v.outDegree}</span>
+                                <span style={{ ...styles.tableCell, ...styles.errorValue }}>
+                                    {Math.abs(v.inDegree - v.outDegree)}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {!validation.isStronglyConnected && (
+                <div style={styles.section}>
+                    <h4 style={styles.sectionTitle}>Connectivity Issue</h4>
+                    <p style={styles.description}>
+                        Graph is not strongly connected. An Eulerian cycle requires that every vertex is reachable from every other vertex.
+                    </p>
+
+                    {validation.weaklyConnectedComponents.length > 1 && (
+                        <div>
+                            <p style={styles.subDescription}>
+                                Found {validation.weaklyConnectedComponents.length} weakly connected components:
+                            </p>
+                            <div style={styles.componentsList}>
+                                {validation.weaklyConnectedComponents.map((component, idx) => (
+                                    <div key={idx} style={styles.component}>
+                                        <span style={styles.componentLabel}>Component {idx + 1}:</span>
+                                        <span style={styles.componentVertices}>
+                                            {component.map(v => `v${v}`).join(', ')}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <div style={styles.summary}>
+                <strong>Summary:</strong> This graph does not satisfy the conditions for an Eulerian cycle.
+                The algorithm will run anyway and show where it fails.
+            </div>
+        </div>
+    );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+    container: {
+        backgroundColor: '#fff3cd',
+        border: `2px solid #ffc107`,
+        borderRadius: '8px',
+        padding: '20px',
+        marginBottom: '20px',
+    },
+    title: {
+        fontSize: '18px',
+        fontWeight: '600',
+        color: '#856404',
+        marginBottom: '16px',
+    },
+    section: {
+        marginBottom: '16px',
+    },
+    sectionTitle: {
+        fontSize: '16px',
+        fontWeight: '600',
+        color: colors.text.base,
+        marginBottom: '8px',
+    },
+    description: {
+        fontSize: '14px',
+        color: colors.text[800],
+        marginBottom: '12px',
+        lineHeight: '1.5',
+    },
+    subDescription: {
+        fontSize: '14px',
+        color: colors.text[800],
+        marginBottom: '8px',
+        marginTop: '8px',
+    },
+    table: {
+        border: `1px solid ${colors.background[600]}`,
+        borderRadius: '4px',
+        overflow: 'hidden',
+    },
+    tableHeader: {
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr 1fr 1fr',
+        backgroundColor: colors.background[600],
+        padding: '8px',
+        fontWeight: '600',
+        fontSize: '14px',
+    },
+    tableRow: {
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr 1fr 1fr',
+        padding: '8px',
+        borderTop: `1px solid ${colors.background[600]}`,
+        fontSize: '14px',
+    },
+    tableCell: {
+        textAlign: 'center',
+    },
+    errorValue: {
+        color: '#dc3545',
+        fontWeight: '600',
+    },
+    componentsList: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+    },
+    component: {
+        padding: '8px 12px',
+        backgroundColor: colors.background.base,
+        borderRadius: '4px',
+        fontSize: '14px',
+    },
+    componentLabel: {
+        fontWeight: '600',
+        marginRight: '8px',
+        color: colors.secondary.base,
+    },
+    componentVertices: {
+        color: colors.text[800],
+    },
+    summary: {
+        marginTop: '16px',
+        padding: '12px',
+        backgroundColor: 'rgba(255, 193, 7, 0.1)',
+        borderRadius: '4px',
+        fontSize: '14px',
+        color: colors.text.base,
+    },
+};

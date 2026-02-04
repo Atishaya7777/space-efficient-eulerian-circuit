@@ -1,0 +1,1119 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{beaver}
+
+% --- PACKAGES ---
+\usepackage{amsmath, amsfonts, amssymb}
+\usepackage{algorithm2e}
+\usepackage{algorithmic}
+\usepackage{tikz}
+\usetikzlibrary{graphs, positioning, arrows.meta, calc, decorations.pathmorphing, shapes.geometric, backgrounds, fit, patterns}
+\usepackage{hyperref}
+\usepackage{natbib}
+\bibliographystyle{plainnat}
+\usepackage{booktabs}
+\usepackage{multicol}
+
+% --- BIBLIOGRAPHY ---
+\begin{filecontents}{bibliography.bib}
+@inproceedings{IsmailiAlaoui2026,
+  author    = {Ismaili Alaoui, Ziad and Plump, Detlef and Wild, Sebastian},
+  title     = {Space-Efficient Hierholzer: Eulerian Cycles in $O(m)$ Time and $O(n)$ Space},
+  booktitle = {Symposium on Simplicity in Algorithms (SOSA)},
+  year      = {2026},
+  publisher = {SIAM}
+}
+@article{Hierholzer1873,
+  author = {Hierholzer, Carl},
+  title = {{\"U}ber die M{\"o}glichkeit, einen Linienzug ohne Wiederholung und ohne Unterbrechung zu umfahren},
+  journal = {Mathematische Annalen},
+  volume = {6},
+  year = {1873},
+  pages = {30--32}
+}
+@article{Fleury1883,
+  author = {Fleury, M.},
+  title = {Deux probl{\`e}mes de g{\'e}om{\'e}trie de situation},
+  journal = {Journal de math{\'e}matiques {\'e}l{\'e}mentaires},
+  volume = {2},
+  pages = {257--261},
+  year = {1883}
+}
+@article{Lovasz1976,
+  author = {Lov{\'a}sz, L{\'a}szl{\'o}},
+  title = {Problem 11},
+  journal = {Period. Math. Hungar.},
+  volume = {7},
+  pages = {343--344},
+  year = {1976}
+}
+@article{EulerianHypergraph,
+  author = {Naimi, A. and Ghanem, M.},
+  title = {Eulerian hypergraphs},
+  journal = {Discrete Mathematics},
+  volume = {184},
+  pages = {185--195},
+  year = {1998}
+}
+\end{filecontents}
+
+% --- VISUAL SETTINGS ---
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{frametitle}[default][center]
+\setbeamercolor{section in toc}{fg=black}
+\setbeamercolor{section in toc shaded}{fg=gray}
+
+% TikZ Styles (matching paper style)
+\tikzset{
+    vertex/.style={circle, draw=black, thick, fill=white, minimum size=20pt, font=\bfseries\small, inner sep=2pt},
+    active_vertex/.style={vertex, fill=red!30},
+    stack_vertex/.style={vertex, fill=blue!20},
+    visited_vertex/.style={vertex, fill=gray!20},
+    % Edges
+    unvisited_edge/.style={->, >={Stealth[round]}, thick, color=black},
+    visited_edge/.style={->, >={Stealth[round]}, very thick, color=blue!70, line width=1.2pt},
+    bridge_edge/.style={->, >={Stealth[round]}, very thick, color=red!80, line width=1.5pt},
+    current_edge/.style={->, >={Stealth[round]}, ultra thick, color=green!60!black, line width=2pt},
+    % Hypergraphs
+    hyperedge_blob/.style={draw=none, fill opacity=0.25, rounded corners=8pt},
+    he1/.style={hyperedge_blob, fill=orange},
+    he2/.style={hyperedge_blob, fill=cyan},
+    he3/.style={hyperedge_blob, fill=purple}
+}
+
+% --- METADATA ---
+\title{A Walkthrough of Eulerian Cycle Algorithms}
+\subtitle{From Fleury to Space-Efficient Hierholzer and Beyond}
+\author{Atishaya Maharjan}
+\institute{GADA Lab}
+\date{\today}
+
+\begin{document}
+
+% =============================================================================
+% TITLE & TOC
+% =============================================================================
+
+\frame{\titlepage}
+
+\begin{frame}{Table of Contents}
+    \begin{multicols}{2}
+        \tableofcontents[currentsection, sectionstyle=show/shaded, subsectionstyle=hide]
+    \end{multicols}
+\end{frame}
+
+\AtBeginSection[]{
+\begin{frame}{Table of Contents}
+    \begin{multicols}{2}
+        \tableofcontents[currentsection, sectionstyle=show/shaded, subsectionstyle=hide]
+    \end{multicols}
+\end{frame}
+}
+
+% =============================================================================
+% SECTION 1: PROBLEM DEFINITION
+% =============================================================================
+
+\section{Problem Definition}
+
+\begin{frame}{The Eulerian Cycle Problem}
+    \begin{block}{Problem}
+    Given a connected directed graph $G = (V, E)$ where every vertex has equal in-degree and out-degree, find a cycle that traverses each edge exactly once.
+    \end{block}
+    
+    \vspace{1em}
+    
+    \begin{columns}
+    \column{0.5\textwidth}
+    \textbf{Example:}
+    \begin{center}
+    \begin{tikzpicture}[scale=1.2]
+        \node[vertex] (1) at (0,1) {1};
+        \node[vertex] (2) at (1.5,1) {2};
+        \node[vertex] (3) at (1.5,0) {3};
+        \node[vertex] (4) at (0,0) {4};
+        
+        \draw[unvisited_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (1);
+    \end{tikzpicture}
+    \end{center}
+    
+    \column{0.5\textwidth}
+    \textbf{Eulerian Cycle:}
+    $$1 \to 2 \to 3 \to 4 \to 1$$
+    
+    \vspace{0.5em}
+    Each edge used exactly once!
+    \end{columns}
+\end{frame}
+
+% =============================================================================
+% SECTION 2: FLEURY'S ALGORITHM
+% =============================================================================
+
+\section{Fleury's Algorithm}
+
+\begin{frame}{Fleury's Algorithm (1883)}
+    \textbf{Greedy approach:} \citep{Fleury1883}
+    
+    \vspace{1em}
+    
+    \begin{algorithm}[H]
+    \SetAlgoLined
+    \KwData{Eulerian graph $G = (V,E)$}
+    Start at any vertex $v$\;
+    \While{untraversed edges remain}{
+        Choose any edge $e$ from $v$ that is \textbf{not a bridge} in the remaining graph\;
+        Traverse $e$ to next vertex\;
+        Remove $e$ from graph\;
+    }
+    \Return{Eulerian cycle}
+    \caption{Fleury's Algorithm}
+    \end{algorithm}
+    
+    \vspace{0.5em}
+    
+    \textbf{Key idea:} Never traverse a bridge unless no other choice.
+\end{frame}
+
+\begin{frame}{Example Graph from Paper}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        % Vertices positioned as in paper
+        \node[vertex] (1) at (0,1) {1};
+        \node[vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        % Edges as in paper
+        \draw[unvisited_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \vspace{0.5em}
+    
+    We'll trace Fleury's algorithm on this graph starting from vertex 1.
+\end{frame}
+
+\begin{frame}{Fleury's Algorithm: Step 1}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[active_vertex] (1) at (0,1) {1};
+        \node[vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[current_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Action:} From vertex 1, traverse edge $1 \to 2$\\
+    \textbf{Check:} Is $(1,2)$ a bridge? \alert{No} $\checkmark$
+\end{frame}
+
+\begin{frame}{Fleury's Algorithm: Step 2}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[active_vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[current_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Action:} From vertex 2, choose between $(2,3)$ and $(2,5)$\\
+    \textbf{Check:} Both are safe (not bridges)\\
+    \textbf{Choose:} $(2,3)$
+\end{frame}
+
+\begin{frame}{Fleury's Algorithm: Continuing...}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[visited_vertex] (2) at (1,1.5) {2};
+        \node[visited_vertex] (3) at (2,1) {3};
+        \node[visited_vertex] (4) at (2,0) {4};
+        \node[visited_vertex] (5) at (1,0) {5};
+        \node[active_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[current_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Path so far:} $1 \to 2 \to 3 \to 4 \to 5 \to 6$\\
+    \textbf{Problem:} Must check if $(6,1)$ is a bridge before continuing...
+\end{frame}
+
+\begin{frame}{Why is Fleury's Bad?}
+    \begin{center}
+    \LARGE \alert{Bridge detection at every step!}
+    \end{center}
+    
+    \vspace{1em}
+    
+    \textbf{Complexity:}
+    \begin{itemize}
+        \item Each edge traversal: Check if remaining edges form connected graph
+        \item Bridge detection: $O(m)$ time (DFS or BFS)
+        \item Total edges to traverse: $m$
+        \item \textbf{Total time: $O(m^2)$}
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \begin{alertblock}{Inefficiency}
+    For every single edge we want to traverse, we must scan the entire remaining graph!
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Fleury's Worst Case}
+    \textbf{Path graph with branches:}
+    
+    \begin{center}
+    \begin{tikzpicture}[scale=1.5]
+        \node[vertex] (1) at (0,0) {1};
+        \node[vertex] (2) at (1.5,0) {2};
+        \node[vertex] (3) at (3,0) {3};
+        \node[vertex] (4) at (4.5,0) {$\cdots$};
+        \node[vertex] (n) at (6,0) {$n$};
+        
+        % Main path
+        \draw[thick, ->] (1) -- (2);
+        \draw[thick, ->] (2) -- (3);
+        \draw[thick, ->] (3) -- (4);
+        \draw[thick, ->] (4) -- (n);
+        
+        % Branches (cycles)
+        \draw[thick, ->] (1) to[bend left=50] (2);
+        \draw[thick, ->] (2) to[bend left=50] (3);
+        \draw[thick, ->] (3) to[bend left=50] (4);
+        
+        \node at (3, -1.5) {\textbf{Bridge detection needed at every vertex!}};
+    \end{tikzpicture}
+    \end{center}
+    
+    \vspace{0.5em}
+    
+    \textbf{Result:} $\Theta(m^2)$ time complexity
+\end{frame}
+
+% =============================================================================
+% SECTION 3: HIERHOLZER'S ALGORITHM (NAIVE)
+% =============================================================================
+
+\section{Hierholzer's Algorithm}
+
+\begin{frame}{Hierholzer's Algorithm (1873)}
+    \textbf{Better approach:} Build cycles and merge them \citep{Hierholzer1873}
+    
+    \vspace{1em}
+    
+    \begin{algorithm}[H]
+    \SetAlgoLined
+    \KwData{Eulerian graph $G = (V,E)$}
+    Initialize stack $S \leftarrow [v_0]$, tour $T \leftarrow []$\;
+    \While{$S$ not empty}{
+        $v \leftarrow S.\text{top}()$\;
+        \eIf{$v$ has unvisited outgoing edge $e = (v,w)$}{
+            Mark $e$ as visited\;
+            $S.\text{push}(w)$\;
+        }{
+            $S.\text{pop}()$\;
+            $T.\text{append}(v)$\;
+        }
+    }
+    \Return{reverse($T$)}
+    \caption{Hierholzer's Algorithm}
+    \end{algorithm}
+\end{frame}
+
+\begin{frame}{Naive Implementation: Space Usage}
+    \textbf{Standard implementation} (used in many libraries):
+    
+    \vspace{1em}
+    
+    \begin{itemize}
+        \item \textbf{Edge visited flags:} $O(m)$ bits $= O(m)$ space
+        \item \textbf{Stack:} Can grow to $O(m)$ vertices $= O(m \log n)$ bits
+        \item \textbf{Tour storage:} $O(m)$ edges $= O(m \log n)$ bits
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \begin{center}
+    \begin{tikzpicture}
+        \node[draw, rectangle, minimum width=3cm, minimum height=0.8cm, fill=red!20] at (0,2) {Edge Flags: $O(m)$ bits};
+        \node[draw, rectangle, minimum width=3cm, minimum height=0.8cm, fill=orange!20] at (0,1) {Stack: $O(m \log n)$ bits};
+        \node[draw, rectangle, minimum width=3cm, minimum height=0.8cm, fill=yellow!20] at (0,0) {Tour: $O(m \log n)$ bits};
+        
+        \node[font=\bfseries\Large] at (5,1) {Total: $O(m \log n)$ bits};
+    \end{tikzpicture}
+    \end{center}
+\end{frame}
+
+\begin{frame}{Hierholzer on Example Graph: Initial State}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[active_vertex] (1) at (0,1) {1};
+        \node[vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[unvisited_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \vspace{0.5em}
+    
+    \textbf{Stack:} $[1]$ \quad \textbf{Tour:} $[]$
+\end{frame}
+
+\begin{frame}{Space Complexity Intuition}
+    \begin{columns}
+    \column{0.5\textwidth}
+    \textbf{The Stack}
+    \begin{center}
+    \begin{tikzpicture}[scale=0.8]
+        \foreach \i/\label in {1/1, 2/2, 3/3, 4/4, 5/5, 6/6} {
+            \node[draw, rectangle, minimum width=1.5cm, minimum height=0.6cm, fill=blue!20] at (0, \i*0.7) {\label};
+        }
+        \node at (2, 3.5) {$\vdots$};
+        \node at (0, -0.5) {Can grow to $O(m)$};
+    \end{tikzpicture}
+    \end{center}
+    
+    \column{0.5\textwidth}
+    \textbf{Edge Storage}
+    \begin{itemize}
+        \item Need to mark each edge as visited
+        \item Requires $m$ bits
+        \item Each vertex ID in stack: $\log n$ bits
+        \item Stack depth: up to $m$
+    \end{itemize}
+    
+    \vspace{0.5em}
+    \alert{Total: $O(m \log n)$ bits}
+    \end{columns}
+\end{frame}
+
+% =============================================================================
+% SECTION 4: CAN WE DO BETTER?
+% =============================================================================
+
+\section{Space-Efficient Hierholzer}
+
+\begin{frame}
+    \begin{center}
+    \Huge \textbf{Can we do better?}
+    \end{center}
+\end{frame}
+
+\begin{frame}
+    \begin{center}
+    \Huge \textcolor{green!60!black}{\textbf{Yes!}}
+    \end{center}
+    
+    \vspace{2em}
+    
+    \Large
+    \citep{IsmailiAlaoui2026} achieve:\\
+    
+    \vspace{1em}
+    
+    \begin{itemize}
+        \item \textbf{Time:} $O(m)$ (same as naive)
+        \item \textbf{Space:} $O(n \log m)$ bits (not $O(m \log n)$!)
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Key Insight}
+    \begin{block}{Don't store edge flags!}
+    Instead: Store a \textbf{next-edge pointer} for each \emph{vertex}.
+    \end{block}
+    
+    \vspace{1em}
+    
+    \textbf{For each vertex $v$:}
+    \begin{itemize}
+        \item $\text{next}[v]$: Index of next unvisited outgoing edge (range: $0$ to $\text{deg}(v)$)
+        \item $\text{back}[v]$: Parent in DFS tree (implicit stack)
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \textbf{Space:}
+    $$\sum_{v \in V} \lceil \log(\text{deg}(v) + 1) \rceil \leq n \log m$$
+    
+    Plus $n \log n$ bits for back pointers = \alert{$O(n \log m)$ total}
+\end{frame}
+
+% =============================================================================
+% WALKTHROUGH: Steps (a) through (q) from paper
+% =============================================================================
+
+\begin{frame}{Space-Efficient Hierholzer: Step (a)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[active_vertex] (1) at (0,1) {1};
+        \node[vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[unvisited_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 1 \quad \textbf{next[1] = 0}\\
+    \textbf{Action:} Follow edge 0 from vertex 1 (i.e., $1 \to 2$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (b)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[stack_vertex] (1) at (0,1) {1};
+        \node[active_vertex] (2) at (1,1.5) {2};
+        \node[vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[unvisited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 2 \quad \textbf{next[2] = 0} \quad \textbf{back[2] = 1}\\
+    \textbf{next[1] incremented to 1}\\
+    \textbf{Action:} Follow edge 0 from vertex 2 (i.e., $2 \to 3$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (c)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[stack_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[active_vertex] (3) at (2,1) {3};
+        \node[vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[unvisited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 3 \quad \textbf{next[3] = 0} \quad \textbf{back[3] = 2}\\
+    \textbf{Action:} Follow edge 0 from vertex 3 (i.e., $3 \to 4$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (d)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[stack_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[active_vertex] (4) at (2,0) {4};
+        \node[vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[unvisited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 4 \quad \textbf{next[4] = 0} \quad \textbf{back[4] = 3}\\
+    \textbf{Action:} Follow edge 0 from vertex 4 (i.e., $4 \to 5$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (e)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[stack_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[active_vertex] (5) at (1,0) {5};
+        \node[vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[unvisited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 5 \quad \textbf{next[5] = 0} \quad \textbf{back[5] = 4}\\
+    \textbf{Action:} Follow edge 0 from vertex 5 (i.e., $5 \to 6$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (f)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[stack_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[stack_vertex] (5) at (1,0) {5};
+        \node[active_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[unvisited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 6 \quad \textbf{next[6] = 0} \quad \textbf{back[6] = 5}\\
+    \textbf{Action:} Follow edge 0 from vertex 6 (i.e., $6 \to 1$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (g)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[active_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[stack_vertex] (5) at (1,0) {5};
+        \node[stack_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[visited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 1 (returned via $6 \to 1$)\\
+    \textbf{back[1] = 6} (updated)\\
+    \textbf{Observation:} Vertex 1 has \alert{no more unvisited edges} (next[1] = 1, deg(1) = 1)\\
+    \textbf{Action:} Backtrack via back[1] = 6
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (h)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[stack_vertex] (5) at (1,0) {5};
+        \node[active_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[visited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 6 (backtracked from 1)\\
+    \textbf{Output edge:} $6 \to 1$\\
+    \textbf{Observation:} Vertex 6 has no more unvisited edges (next[6] = 1, deg(6) = 1)\\
+    \textbf{Action:} Backtrack via back[6] = 5
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (i)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[stack_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[active_vertex] (5) at (1,0) {5};
+        \node[visited_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[visited_edge] (6) -- (1);
+        \draw[unvisited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 5 (backtracked from 6)\\
+    \textbf{Output edge:} $5 \to 6$\\
+    \textbf{Observation:} Vertex 5 \alert{has more edges!} (next[5] = 1, deg(5) = 2)\\
+    \textbf{Action:} Follow edge 1 from vertex 5 (i.e., $5 \to 2$)
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (j)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[active_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[stack_vertex] (5) at (1,0) {5};
+        \node[visited_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[visited_edge] (6) -- (1);
+        \draw[visited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 2 (arrived via $5 \to 2$)\\
+    \textbf{back[2] = 5} (updated from 1)\\
+    \textbf{next[5] incremented to 2}\\
+    \textbf{Observation:} Vertex 2 has no more unvisited edges (next[2] = 1, deg(2) = 1)\\
+    \textbf{Action:} Backtrack via back[2] = 5
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Step (k)}
+    \begin{center}
+    \begin{tikzpicture}[scale=2.2]
+        \node[visited_vertex] (1) at (0,1) {1};
+        \node[visited_vertex] (2) at (1,1.5) {2};
+        \node[stack_vertex] (3) at (2,1) {3};
+        \node[stack_vertex] (4) at (2,0) {4};
+        \node[active_vertex] (5) at (1,0) {5};
+        \node[visited_vertex] (6) at (0,0) {6};
+        
+        \draw[visited_edge] (1) -- (2);
+        \draw[visited_edge] (2) -- (3);
+        \draw[visited_edge] (3) -- (4);
+        \draw[visited_edge] (4) -- (5);
+        \draw[visited_edge] (5) -- (6);
+        \draw[visited_edge] (6) -- (1);
+        \draw[visited_edge] (5) -- (2);
+    \end{tikzpicture}
+    \end{center}
+    
+    \textbf{Current vertex:} 5 (backtracked from 2)\\
+    \textbf{Output edge:} $5 \to 2$\\
+    \textbf{Observation:} Vertex 5 has no more unvisited edges (next[5] = 2, deg(5) = 2)\\
+    \textbf{Action:} Backtrack via back[5] = 4
+\end{frame}
+
+\begin{frame}{Space-Efficient Hierholzer: Remaining Steps}
+    \textbf{Steps (l) through (q):}
+    
+    \vspace{0.5em}
+    
+    Continue backtracking through vertices $4 \to 3 \to 2 \to 1$, outputting edges:
+    \begin{itemize}
+        \item Step (l): Output $4 \to 5$, backtrack to 3
+        \item Step (m): Output $3 \to 4$, backtrack to 2
+        \item Step (n): Output $2 \to 3$, backtrack to 1
+        \item Step (o): Output $1 \to 2$
+        \item Step (p): Backtrack completes
+        \item Step (q): All edges traversed
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \textbf{Final Eulerian cycle:}
+    $$1 \to 2 \to 3 \to 4 \to 5 \to 6 \to 1$$
+    $$\text{(with sub-cycle } 5 \to 2 \text{ spliced in)}$$
+\end{frame}
+
+% =============================================================================
+% SECTION 5: INTUITION FOR CORRECTNESS AND SPACE
+% =============================================================================
+
+\section{Correctness and Space Analysis}
+
+\begin{frame}{Why $O(n \log m)$ Space?}
+    \textbf{Space breakdown:}
+    
+    \vspace{1em}
+    
+    \begin{itemize}
+        \item \textbf{next[v]} for each vertex $v$: Stores index in range $[0, \deg(v)]$
+        \begin{align*}
+        \text{Space} &= \sum_{v \in V} \lceil \log(\deg(v) + 1) \rceil \\
+        &\leq \sum_{v \in V} \log(m + 1) \\
+        &= n \log m
+        \end{align*}
+        
+        \item \textbf{back[v]} for each vertex $v$: Stores vertex ID $\in [1,n]$
+        $$\text{Space} = n \log n$$
+    \end{itemize}
+    
+    \vspace{0.5em}
+    
+    \textbf{Total:} $O(n \log m)$ bits (compare to naive $O(m \log n)$ bits!)
+\end{frame}
+
+\begin{frame}{Why is the Algorithm Correct?}
+    \textbf{Key invariants:}
+    
+    \vspace{1em}
+    
+    \begin{enumerate}
+        \item \textbf{DFS exploration:} The algorithm performs DFS, following unvisited edges
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Cycle formation:} When we return to a vertex with no unvisited edges, we've completed a cycle
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Cycle splicing:} When backtracking through a vertex with remaining edges, we splice in new sub-cycles
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Completeness:} Every edge is traversed exactly once (next[v] increments ensure this)
+    \end{enumerate}
+    
+    \vspace{1em}
+    
+    \begin{alertblock}{Key Insight}
+    The back pointers implicitly maintain a stack without storing $O(m)$ vertices!
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{Why Does it Terminate?}
+    \textbf{Termination argument:}
+    
+    \vspace{1em}
+    
+    \begin{itemize}
+        \item Each edge is visited exactly once (next[v] only increments)
+        
+        \vspace{0.5em}
+        
+        \item Total edges: $m$ (finite)
+        
+        \vspace{0.5em}
+        
+        \item Algorithm stops when all next[v] values reach deg(v)
+        
+        \vspace{0.5em}
+        
+        \item This happens after exactly $m$ edge traversals
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \textbf{Time complexity:} $O(m)$ (each edge processed once)\\
+    \textbf{Space complexity:} $O(n \log m)$ bits (vertex-local storage only)
+\end{frame}
+
+% =============================================================================
+% SECTION 6: GENERALIZATION TO HYPERGRAPHS
+% =============================================================================
+
+\section{Generalization to Hypergraphs}
+
+\begin{frame}
+    \begin{center}
+    \Huge \textbf{How do we generalize this?}
+    \end{center}
+    
+    \vspace{2em}
+    
+    \Large
+    A natural generalization: \textbf{Hypergraphs}
+\end{frame}
+
+\begin{frame}{What is a Hypergraph?}
+    \begin{block}{Definition}
+    A \textbf{hypergraph} $H = (V, E)$ consists of:
+    \begin{itemize}
+        \item A set of vertices $V$
+        \item A set of \textbf{hyperedges} $E$, where each $e \in E$ is a subset of $V$ (possibly $|e| > 2$)
+    \end{itemize}
+    \end{block}
+    
+    \vspace{1em}
+    
+    \textbf{Example:}
+    \begin{center}
+    \begin{tikzpicture}[scale=1.3]
+        % Vertices
+        \node[vertex] (v1) at (0,0) {1};
+        \node[vertex] (v2) at (2,0) {2};
+        \node[vertex] (v3) at (3,1.5) {3};
+        \node[vertex] (v4) at (1,1.5) {4};
+        
+        % Hyperedge 1: {1,2,4}
+        \fill[he1] plot[smooth cycle] coordinates {(-0.3,-0.3) (2.3,-0.3) (1.3,1.8)};
+        
+        % Hyperedge 2: {2,3}
+        \draw[very thick, cyan] (v2) -- (v3);
+        
+        \node at (0.8, 0.3) {\textbf{$e_1$}};
+        \node[cyan] at (2.7, 0.7) {\textbf{$e_2$}};
+    \end{tikzpicture}
+    \end{center}
+    
+    $e_1 = \{1,2,4\}$ (3 vertices), $e_2 = \{2,3\}$ (standard edge)
+\end{frame}
+
+\begin{frame}{Challenges for Hypergraph Eulerian Cycles}
+    \begin{alertblock}{Problem: No Consensus!}
+    What is even a \textbf{walk} in a hypergraph?
+    \end{alertblock}
+    
+    \vspace{1em}
+    
+    \textbf{Three main schools of thought:}
+    
+    \begin{enumerate}
+        \item \textbf{Vertex sequences:} Walk = $v_0, v_1, \ldots, v_k$ where consecutive vertices share a hyperedge
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Alternating sequences:} Walk = $v_0, e_1, v_1, e_2, \ldots$ with $v_{i-1}, v_i \in e_i$
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Edge-centric:} Walk defined by hyperedge transitions
+    \end{enumerate}
+    
+    \vspace{1em}
+    
+    \begin{alertblock}{Complexity}
+    Depending on the definition, determining if a hypergraph has an Eulerian cycle is \textbf{NP-hard}! \citep{EulerianHypergraph}
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}{The $f$-Class Eulerian Family}
+    \textbf{More tractable variant:} Lov\'{a}sz's formulation \citep{Lovasz1976}
+    
+    \vspace{1em}
+    
+    \begin{block}{$f$-Class Eulerian Family}
+    An \textbf{$f$-class Eulerian family} partitions the hyperedges into cycles such that:
+    \begin{itemize}
+        \item Each hyperedge appears in exactly one cycle
+        \item Within each hyperedge, vertices are visited according to a consistent pairing (the $f$-factor)
+    \end{itemize}
+    \end{block}
+    
+    \vspace{0.5em}
+    
+    \textbf{Key constraint:} $v_{i-1} \neq v_i$ (no stuttering within a hyperedge)
+    
+    \vspace{0.5em}
+    
+    This formulation is \alert{polynomial-time solvable} via reduction to matching problems!
+\end{frame}
+
+\begin{frame}{Generalizing Space-Efficient Hierholzer}
+    \textbf{Approach:}
+    
+    \vspace{1em}
+    
+    \begin{enumerate}
+        \item \textbf{Reduction to incidence graph:} Transform hypergraph $H$ into bipartite graph $B(H)$
+        \begin{itemize}
+            \item Vertex part: Original vertices $V$
+            \item Edge part: Hyperedge nodes (one per hyperedge)
+            \item Connect $v \in V$ to hyperedge node $e$ if $v \in e$
+        \end{itemize}
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Apply space-efficient algorithm:} Run Hierholzer on $B(H)$ with vertex-local storage
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Map back:} Convert vertex-hyperedge-vertex sequences to hyperedge traversals
+    \end{enumerate}
+    
+    \vspace{1em}
+    
+    \textbf{Space complexity:} Still $O(n \log m)$ bits where $n = |V|$, $m = |E|$ (hyperedges)
+\end{frame}
+
+% =============================================================================
+% SECTION 7: OPEN QUESTIONS
+% =============================================================================
+
+\section{Open Questions}
+
+\begin{frame}{Open Questions: Simple Graphs}
+    \textbf{For standard graphs:}
+    
+    \vspace{1em}
+    
+    \begin{enumerate}
+        \item \textbf{Bit complexity lower bound:} Can we prove $\Omega(n \log m)$ bits is necessary?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Streaming models:} Can we compute Eulerian cycles in streaming with $o(n)$ space?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Dynamic maintenance:} Given edge insertions/deletions, can we update the cycle in $O(\text{polylog}(n))$ time?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Parallel algorithms:} Can we achieve $O(\log n)$ depth with $O(m)$ work using $O(n \log m)$ space?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{External memory:} What is the I/O complexity with $O(n)$ internal memory?
+    \end{enumerate}
+\end{frame}
+
+\begin{frame}{Open Questions: Hypergraphs}
+    \textbf{For hypergraphs:}
+    
+    \vspace{1em}
+    
+    \begin{enumerate}
+        \item \textbf{Unified walk definition:} Can we find a natural definition that is both tractable and captures intuition?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Space-efficient $f$-factor computation:} Can we compute $f$-factors in $O(n \log m)$ space?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Approximation algorithms:} For NP-hard variants, what approximations are achievable in limited space?
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Hypergraph orientation:} Space-efficient algorithms for finding Eulerian orientations
+        
+        \vspace{0.5em}
+        
+        \item \textbf{Higher-order structures:} Generalizing to simplicial complexes and directed hypergraphs
+    \end{enumerate}
+\end{frame}
+
+% =============================================================================
+% CONCLUSION
+% =============================================================================
+
+\section{Conclusion}
+
+\begin{frame}{Summary}
+    \textbf{What we've seen:}
+    
+    \vspace{1em}
+    
+    \begin{itemize}
+        \item \textbf{Fleury's algorithm:} $O(m^2)$ time (too slow due to bridge detection)
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Naive Hierholzer:} $O(m)$ time, $O(m \log n)$ bits space
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Space-efficient Hierholzer \citep{IsmailiAlaoui2026}:} $O(m)$ time, $O(n \log m)$ bits space
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Key idea:} Store vertex-local next pointers instead of edge flags
+        
+        \vspace{0.3em}
+        
+        \item \textbf{Hypergraph challenges:} No consensus on walks, some variants NP-hard
+        
+        \vspace{0.3em}
+        
+        \item \textbf{$f$-class Eulerian families:} Tractable variant with polynomial algorithms
+    \end{itemize}
+    
+    \vspace{1em}
+    
+    \begin{center}
+    \Large \textbf{Many open questions remain!}
+    \end{center}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \bibliography{bibliography}
+\end{frame}
+
+\begin{frame}
+    \begin{center}
+    \Huge \textbf{Thank You!}
+    
+    \vspace{2em}
+    
+    \Large Questions?
+    \end{center}
+\end{frame}
+
+\end{document}

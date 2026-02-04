@@ -1,0 +1,323 @@
+import { useState, useEffect } from 'react';
+import colors from '../styles/colors';
+import { AlgorithmResult } from '../core/OperationCounter';
+
+interface StreamingOutputProps {
+    results: Map<string, AlgorithmResult>;
+    isPlaying: boolean;
+    speed: 'step' | 'normal' | 'fast';
+    onSpeedChange: (speed: 'step' | 'normal' | 'fast') => void;
+    onPlayPause: () => void;
+    onReset: () => void;
+}
+
+export default function StreamingOutput({
+    results,
+    isPlaying,
+    speed,
+    onSpeedChange,
+    onPlayPause,
+    onReset,
+}: StreamingOutputProps) {
+    const [currentStep, setCurrentStep] = useState(0);
+    const [selectedAlgorithm, setSelectedAlgorithm] = useState('space-efficient');
+
+    const algorithms = [
+        { id: 'space-efficient', name: 'Space-Efficient Hierholzer' },
+        { id: 'stack-based', name: 'Stack-Based DFS' },
+        { id: 'networkx', name: 'NetworkX-Style' },
+    ];
+
+    const result = results.get(selectedAlgorithm);
+    const maxSteps = result?.cycle.length || 0;
+
+    useEffect(() => {
+        if (!isPlaying || !result) return;
+
+        const interval = setInterval(() => {
+            setCurrentStep((prev) => {
+                if (prev >= maxSteps - 1) {
+                    return prev;
+                }
+                return prev + 1;
+            });
+        }, speed === 'step' ? 1000 : speed === 'normal' ? 300 : 100);
+
+        return () => clearInterval(interval);
+    }, [isPlaying, speed, maxSteps, result]);
+
+    useEffect(() => {
+        setCurrentStep(0);
+    }, [results]);
+
+    if (!result) {
+        return (
+            <div style={styles.container}>
+                <h3 style={styles.title}>Streaming Output</h3>
+                <p style={styles.emptyMessage}>Run an algorithm to see streaming output</p>
+            </div>
+        );
+    }
+
+    const visibleEdges = result.cycle.slice(0, currentStep + 1);
+
+    return (
+        <div style={styles.container}>
+            <div style={styles.header}>
+                <h3 style={styles.title}>Streaming Output (Write-Only Stream)</h3>
+
+                <div style={styles.algorithmSelector}>
+                    {algorithms.map((alg) => (
+                        <button
+                            key={alg.id}
+                            onClick={() => setSelectedAlgorithm(alg.id)}
+                            style={{
+                                ...styles.algorithmButton,
+                                ...(selectedAlgorithm === alg.id ? styles.algorithmButtonActive : {}),
+                            }}
+                        >
+                            {alg.name}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            <div style={styles.controls}>
+                <button onClick={onPlayPause} style={styles.controlButton}>
+                    {isPlaying ? '⏸ Pause' : '▶ Play'}
+                </button>
+                <button onClick={onReset} style={styles.controlButton}>
+                    ⏮ Reset
+                </button>
+
+                <div style={styles.speedControls}>
+                    <span style={styles.speedLabel}>Speed:</span>
+                    <button
+                        onClick={() => onSpeedChange('step')}
+                        style={{
+                            ...styles.speedButton,
+                            ...(speed === 'step' ? styles.speedButtonActive : {}),
+                        }}
+                    >
+                        Step
+                    </button>
+                    <button
+                        onClick={() => onSpeedChange('normal')}
+                        style={{
+                            ...styles.speedButton,
+                            ...(speed === 'normal' ? styles.speedButtonActive : {}),
+                        }}
+                    >
+                        Normal
+                    </button>
+                    <button
+                        onClick={() => onSpeedChange('fast')}
+                        style={{
+                            ...styles.speedButton,
+                            ...(speed === 'fast' ? styles.speedButtonActive : {}),
+                        }}
+                    >
+                        Fast
+                    </button>
+                </div>
+
+                <div style={styles.progress}>
+                    <span>
+                        Edge {currentStep + 1} / {maxSteps}
+                    </span>
+                </div>
+            </div>
+
+            <div style={styles.outputContainer}>
+                <div style={styles.outputHeader}>
+                    <span style={styles.outputLabel}>Output Stream:</span>
+                    <span style={styles.outputInfo}>
+                        {result.success ? '✓ Complete Eulerian Cycle' : '✗ Failed'}
+                    </span>
+                </div>
+
+                <div style={styles.edgeList}>
+                    {visibleEdges.map((edge, idx) => (
+                        <div
+                            key={idx}
+                            style={{
+                                ...styles.edge,
+                                ...(idx === currentStep ? styles.edgeCurrent : {}),
+                            }}
+                        >
+                            <span style={styles.edgeNumber}>{idx + 1}</span>
+                            <span style={styles.edgeArrow}>
+                                v{edge.from} → v{edge.to}
+                            </span>
+                            {idx === currentStep && (
+                                <span style={styles.currentIndicator}>← Current</span>
+                            )}
+                        </div>
+                    ))}
+                </div>
+
+                {currentStep >= maxSteps - 1 && result.success && (
+                    <div style={styles.completionMessage}>
+                        ✓ Eulerian cycle complete! All {maxSteps} edges traversed.
+                    </div>
+                )}
+            </div>
+        </div>
+    );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+    container: {
+        backgroundColor: colors.background[25],
+        border: `2px solid ${colors.secondary[200]}`,
+        borderRadius: '8px',
+        padding: '20px',
+        marginBottom: '20px',
+    },
+    header: {
+        marginBottom: '16px',
+    },
+    title: {
+        fontSize: '18px',
+        fontWeight: '600',
+        color: colors.primary.base,
+        marginBottom: '12px',
+    },
+    algorithmSelector: {
+        display: 'flex',
+        gap: '8px',
+        marginBottom: '12px',
+    },
+    algorithmButton: {
+        padding: '6px 12px',
+        fontSize: '12px',
+        border: `1px solid ${colors.secondary[200]}`,
+        borderRadius: '4px',
+        backgroundColor: colors.background.base,
+        cursor: 'pointer',
+        transition: 'all 0.2s',
+    },
+    algorithmButtonActive: {
+        backgroundColor: colors.secondary.base,
+        color: colors.background[25],
+        borderColor: colors.secondary.base,
+    },
+    controls: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        marginBottom: '16px',
+        padding: '12px',
+        backgroundColor: colors.background.base,
+        borderRadius: '4px',
+    },
+    controlButton: {
+        padding: '8px 16px',
+        backgroundColor: colors.tertiary.base,
+        color: colors.background[25],
+        border: 'none',
+        borderRadius: '4px',
+        fontSize: '14px',
+        fontWeight: '500',
+        cursor: 'pointer',
+    },
+    speedControls: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        marginLeft: 'auto',
+    },
+    speedLabel: {
+        fontSize: '14px',
+        color: colors.text[700],
+    },
+    speedButton: {
+        padding: '6px 12px',
+        fontSize: '12px',
+        border: `1px solid ${colors.secondary[200]}`,
+        borderRadius: '4px',
+        backgroundColor: colors.background[25],
+        cursor: 'pointer',
+    },
+    speedButtonActive: {
+        backgroundColor: colors.secondary[600],
+        color: colors.background[25],
+    },
+    progress: {
+        fontSize: '14px',
+        color: colors.text[800],
+        fontWeight: '500',
+    },
+    outputContainer: {
+        border: `1px solid ${colors.background[600]}`,
+        borderRadius: '4px',
+        padding: '16px',
+        backgroundColor: colors.background.base,
+    },
+    outputHeader: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        marginBottom: '12px',
+        paddingBottom: '8px',
+        borderBottom: `1px solid ${colors.background[600]}`,
+    },
+    outputLabel: {
+        fontSize: '14px',
+        fontWeight: '600',
+        color: colors.text[800],
+    },
+    outputInfo: {
+        fontSize: '14px',
+        fontWeight: '500',
+        color: colors.secondary.base,
+    },
+    edgeList: {
+        maxHeight: '400px',
+        overflowY: 'auto',
+    },
+    edge: {
+        padding: '8px 12px',
+        marginBottom: '4px',
+        backgroundColor: colors.background[25],
+        borderRadius: '4px',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+        fontSize: '14px',
+        transition: 'all 0.2s',
+    },
+    edgeCurrent: {
+        backgroundColor: colors.tertiary[50],
+        border: `2px solid ${colors.tertiary.base}`,
+        fontWeight: '600',
+    },
+    edgeNumber: {
+        minWidth: '30px',
+        color: colors.text[700],
+        fontSize: '12px',
+    },
+    edgeArrow: {
+        flex: 1,
+        color: colors.text.base,
+    },
+    currentIndicator: {
+        fontSize: '12px',
+        color: colors.tertiary.base,
+        fontWeight: '600',
+    },
+    completionMessage: {
+        marginTop: '16px',
+        padding: '12px',
+        backgroundColor: '#d4edda',
+        color: '#155724',
+        borderRadius: '4px',
+        textAlign: 'center',
+        fontWeight: '500',
+    },
+    emptyMessage: {
+        padding: '40px',
+        textAlign: 'center',
+        color: colors.text[600],
+        fontSize: '14px',
+    },
+};

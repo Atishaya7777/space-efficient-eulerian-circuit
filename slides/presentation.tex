@@ -1,0 +1,1117 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{beaver}
+
+% --- PACKAGES ---
+\usepackage{amsmath, amsfonts, amssymb}
+\usepackage{algorithm2e}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, calc, shapes.geometric, backgrounds, matrix, positioning}
+\usepackage{hyperref}
+\usepackage[backend=biber, style=authoryear]{biblatex}
+\usepackage{booktabs}
+\usepackage{multicol}
+\usepackage{biblatex}
+\addbibresource{bibliography.bib}
+
+% --- VISUAL SETTINGS ---
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{frametitle}[default][center]
+\setbeamercolor{section in toc}{fg=black}
+\setbeamercolor{section in toc shaded}{fg=gray}
+
+% --- TIKZ STYLES ---
+\tikzset{
+    vertex/.style={circle, draw=black, thick, fill=white, minimum size=18pt, font=\bfseries},
+    current/.style={vertex, double, double distance=2pt, fill=yellow!20},
+    % Edges
+    base_edge/.style={->, >={Stealth[round]}, thick, color=black},
+    active_edge/.style={->, >={Stealth[round]}, very thick, color=blue},
+    bridge_check/.style={->, >={Stealth[round]}, very thick, color=red, dashed},
+    % Paper Styles
+    red_arrow/.style={->, >={Stealth[round]}, very thick, color=red}, 
+    green_arrow/.style={->, >={Stealth[round]}, very thick, color=green!60!black},
+    output_edge/.style={->, >={Stealth[round]}, very thick, dashed, color=black},
+    % Hypergraphs
+    blob/.style={draw=none, fill opacity=0.3},
+    % Array Styles
+    arraynode/.style={draw, minimum size=0.6cm, anchor=center, font=\small},
+    arraylabel/.style={font=\bfseries\small, anchor=east}
+}
+
+% --- TITLE INFO ---
+\title{A Walkthrough of Eulerian Circuit Algorithms}
+\subtitle{From Fleury's to Space-Efficient Hierholzer}
+\author{Atishaya Maharjan}
+\institute{GADA Lab}
+\date{\today}
+
+\begin{document}
+
+% =============================================================================
+% 1. INTRODUCTION
+% =============================================================================
+
+\section{Introduction}
+
+\frame{\titlepage}
+
+\begin{frame}{Table of Contents}
+    \tableofcontents[currentsection, sectionstyle=show/shaded, subsectionstyle=hide]
+\end{frame}
+
+\AtBeginSection[]{
+\begin{frame}{Table of Contents}
+    \tableofcontents[currentsection, sectionstyle=show/shaded, subsectionstyle=hide]
+\end{frame}
+}
+
+\begin{frame}{What is an Eulerian circuit?}
+    \begin{block}{Definition}
+    An \textbf{Eulerian circuit} is a closed walk that traverses every edge exactly once.
+    \end{block}
+    
+    \vspace{0.75em}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Undirected Graphs}
+        \begin{itemize}
+            \item Graph is connected (ignoring isolated vertices).
+            \item Every vertex has even degree.
+        \end{itemize}
+        
+        \column{0.5\textwidth}
+        \textbf{Directed Graphs}
+        \begin{itemize}
+            \item All vertices with nonzero degree lie in one strongly connected component.
+            \item For every vertex $v$: $\deg^+(v) = \deg^-(v)$.
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{The Goal}
+    
+    \vspace{1cm}
+    \Large
+    Find a circuit that visits every edge exactly once.
+\end{frame}
+
+\begin{frame}{The Challenge}
+    \centering
+    \begin{columns}
+        \column{0.5\textwidth}
+        \centering
+        \Huge \textbf{Time}
+        
+        \vspace{0.5em}
+        \Large $O(m)$
+        \vspace{0.5em}
+        \normalsize (Linear in edges)
+
+        \column{0.5\textwidth}
+        \centering
+        \Huge \textbf{Space}
+        
+        \vspace{0.5em}
+        \Large $O(n)$
+        \vspace{0.5em}
+        \normalsize (Linear in vertices)
+    \end{columns}
+    
+    \vspace{1.5cm}
+    \textbf{Why is $O(n)$ space hard?}
+    We cannot store ``visited" flags for edges ($m$ bits).
+    We cannot store the output path in memory ($m$ words).
+\end{frame}
+
+% =============================================================================
+% 2. FLEURY'S ALGORITHM
+% =============================================================================
+
+\section{Fleury's Algorithm}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{Attempt 1: The Greedy Approach}
+    
+    \vspace{0.5em}
+    \Large Fleury's Algorithm (1883)\,\cite{Fleury1883}
+\end{frame}
+
+\begin{frame}{Fleury's Rule}
+    \centering
+    \Large
+    ``Don't cross a bridge unless you have to."
+\end{frame}
+
+\begin{frame}{Fleury's Algorithm (Pseudocode) \cite{Fleury1883}}
+    \centering
+    \begin{algorithm}[H]
+            \SetKwInOut{Input}{Input}
+            \SetKwInOut{Output}{Output}
+            \SetKwFunction{IsBridge}{IsBridge}
+            \SetKwFunction{DFS}{DFSCount}
+
+            \Input{Graph $G = (V, E)$, Start Node $u$}
+            \Output{Eulerian Trail (printed sequence)}
+
+            \While{$G$ has edges}{
+                \For{each neighbor $v$ of $u$}{
+                    \If{$|\text{edges from } u| == 1$ \textbf{or not} \IsBridge{$u, v$}}{
+                        print($u \to v$)\;
+                        Remove edge $(u, v)$ from $G$\;
+                        $u \leftarrow v$\;
+                        \textbf{break}\;
+                    }
+                }
+            }
+            \caption{Fleury's Algorithm}
+        \end{algorithm}
+    \end{frame}
+
+% --- MACRO FOR FLEURY ---
+\newcommand{\fleurygraph}[2]{
+\begin{frame}{Fleury's Algorithm}
+    \centering
+    \begin{tikzpicture}[scale=1.5]
+        \node[vertex] (1) at (0,2) {1}; \node[vertex] (2) at (2,2) {2}; \node[vertex] (3) at (4,2) {3};
+        \node[vertex] (6) at (0,0) {6}; \node[vertex] (5) at (2,0) {5}; \node[vertex] (4) at (4,0) {4};
+        
+        % Base Graph
+        \begin{scope}[on background layer]
+            \draw[base_edge] (1)--(2); \draw[base_edge] (2)--(3); \draw[base_edge] (3)--(4);
+            \draw[base_edge] (4)--(5); \draw[base_edge] (5)--(6); \draw[base_edge] (6)--(1);
+            \draw[base_edge] (2) to[bend left=20] (5); \draw[base_edge] (5) to[bend left=20] (2);
+        \end{scope}
+        
+        #1
+    \end{tikzpicture}
+    
+    \vspace{1em}
+    #2
+\end{frame}
+}
+
+\fleurygraph{
+    \node[current] at (2) {2};
+    \draw[active_edge] (1)--(2);
+}{
+    Start at 1. Move $1 \to 2$.
+    \textbf{Check:} Is $(1,2)$ a bridge? No. OK.
+}
+
+\fleurygraph{
+    \node[current] at (2) {2};
+    \draw[active_edge] (1)--(2);
+    \draw[bridge_check] (2)--(3);
+}{
+    At 2. Options: $2 \to 3$ or $2 \to 5$.
+    \textbf{Expensive Check:} Is $2 \to 3$ a bridge?
+    Run BFS on remaining graph... No.
+}
+
+\fleurygraph{
+    \node[current] at (3) {3};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3);
+}{
+    Move $2 \to 3$.
+    Cost so far: $O(m)$ for BFS checks.
+}
+
+\fleurygraph{
+    \node[current] at (4) {4};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+}{
+    At 3, only option: $3 \to 4$.
+}
+
+\fleurygraph{
+    \node[current] at (5) {5};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5);
+}{
+    At 4, only option: $4 \to 5$.
+}
+
+\fleurygraph{
+    \node[current] at (2) {2};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5) to[bend left=20] (2);
+}{
+    At 5, take $5 \to 2$ (the chord).
+}
+
+\fleurygraph{
+    \node[current] at (5) {5};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5) to[bend left=20] (2);
+    \draw[active_edge] (2) to[bend left=20] (5);
+}{
+    At 2, take $2 \to 5$ (the other chord).
+}
+
+\fleurygraph{
+    \node[current] at (6) {6};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5) to[bend left=20] (2);
+    \draw[active_edge] (2) to[bend left=20] (5); \draw[active_edge] (5)--(6);
+}{
+    At 5, take $5 \to 6$.
+}
+
+\fleurygraph{
+    \node[current] at (1) {1};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5) to[bend left=20] (2);
+    \draw[active_edge] (2) to[bend left=20] (5); \draw[active_edge] (5)--(6); \draw[active_edge] (6)--(1);
+}{
+    At 6, take $6 \to 1$. \textbf{Eulerian circuit complete.}
+}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{Why is Fleury's Bad?}
+    
+    \vspace{1cm}
+    \Large
+    Checking ``Is this a bridge?" takes $O(m)$ time.
+    
+    \vspace{0.5em}
+    Total Time: $O(m \times m) = O(m^2)$.
+    
+    \vspace{1em}
+    \small (Too slow for dense graphs, where $m = \Theta(n^2)$)
+\end{frame}
+
+% =============================================================================
+% 3. HIERHOLZER CLASSICAL
+% =============================================================================
+
+\section{Classical Hierholzer}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{Attempt 2: circuit Splicing}
+    
+    \vspace{0.5em}
+    \Large Classical Hierholzer (1873)\,\cite{Hierholzer1873}
+\end{frame}
+
+\begin{frame}{The Strategy: Stitching Detours}
+    \centering
+    \textbf{Core Idea:} 
+    Walk a path until you return to start. If you missed edges, take a \textcolor{red}{detour} from a visited node.
+    
+    \vspace{1em}
+    
+    \begin{tikzpicture}[scale=1.5, auto, swap]
+        % Main circuit (Blue)
+        \draw[very thick, blue, ->] (0,0) arc (180:0:1) node[midway, above] {Main circuit};
+        \draw[very thick, blue, ->] (2,0) arc (0:-180:1);
+        
+        \node[vertex, fill=blue!20] (start) at (0,0) {S};
+        \node[vertex, fill=red!20] (pivot) at (2,0) {P};
+        
+        % Sub circuit (Red)
+        \draw[very thick, red, dashed, ->] (2,0) .. controls (3,1) and (4,1) .. (4,0) 
+            node[midway, above] {Sub-circuit};
+        \draw[very thick, red, dashed, ->] (4,0) .. controls (4,-1) and (3,-1) .. (2,0);
+        
+        % Explanatory Text/Arrows
+        \node[align=center, font=\small] at (1, -1.5) {1. Walk Blue Path\\ $S \to \dots \to P \to \dots \to S$};
+        \node[align=center, font=\small] at (3.75, -1.4) {2. Discover Unused Edges at $P$};
+        \node[align=center, font=\small] at (6.5, -1.4) {3. Insert Red Path};
+    \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{Hierholzer Algorithm (Stack Based) \cite{Hierholzer1873}}
+    \centering
+    \begin{algorithm}[H]
+\SetKwInOut{Input}{Input}
+\SetKwInOut{Output}{Output}
+\SetKwData{Stack}{curr\_path}
+\SetKwData{Circuit}{circuit}
+
+\Input{Graph $G = (V, E)$, Start Node $start$}
+\Output{Eulerian Circuit (List)}
+
+\Stack.push($start$)\;
+\Circuit $\leftarrow$ empty list\;
+
+\While{\Stack is not empty}{
+    $u \leftarrow$ \Stack.top()\;
+    
+    \eIf{$u$ has outgoing edges}{
+        $v \leftarrow$ pick first neighbor of $u$\;
+        Remove edge $(u, v)$ from $G$\;
+        \Stack.push($v$)\;
+    }{
+        \tcc{No edges left: Backtrack and add to circuit}
+        \Circuit.append($u$)\;
+        \Stack.pop()\;
+    }
+}
+
+\Return reverse(\Circuit)\;
+\end{algorithm}
+\end{frame}
+% --- MACRO REFRESH (Ensure this is defined) ---
+\newcommand{\hiergraph}[3]{
+\begin{frame}{Classical Hierholzer Algorithm}
+    \begin{columns}
+    \column{0.6\textwidth}
+    \centering
+    \begin{tikzpicture}[scale=1.5]
+        \node[vertex] (1) at (0,2) {1}; \node[vertex] (2) at (2,2) {2}; \node[vertex] (3) at (4,2) {3};
+        \node[vertex] (6) at (0,0) {6}; \node[vertex] (5) at (2,0) {5}; \node[vertex] (4) at (4,0) {4};
+        
+        \begin{scope}[on background layer]
+            \draw[base_edge] (1)--(2); \draw[base_edge] (2)--(3); \draw[base_edge] (3)--(4);
+            \draw[base_edge] (4)--(5); \draw[base_edge] (5)--(6); \draw[base_edge] (6)--(1);
+            \draw[base_edge] (2) to[bend left=20] (5); \draw[base_edge] (5) to[bend left=20] (2);
+        \end{scope}
+        
+        #1
+    \end{tikzpicture}
+    
+    \column{0.4\textwidth}
+    \textbf{Stack Memory ($O(m)$)}
+    \begin{itemize}
+        #2
+    \end{itemize}
+    \vspace{1em}
+    #3
+    \end{columns}
+\end{frame}
+}
+
+% ---------------------------------------------------------
+% STEP 1: STARTING THE OUTER LOOP
+% ---------------------------------------------------------
+\hiergraph{
+    \node[current] at (3) {3};
+    \draw[active_edge] (1)--(2);
+    \draw[active_edge] (2)--(3);
+}{
+    \item 1
+    \item 2
+    \item \textbf{3} $\leftarrow$ Top
+}{
+    \textbf{Step 1:} Start at Node 1. 
+    Greedily follow edges ($1 \to 2 \to 3 \dots$) pushing to stack.
+}
+
+% ---------------------------------------------------------
+% STEP 2: CLOSING THE FIRST circuit
+% ---------------------------------------------------------
+\hiergraph{
+    \node[current] at (1) {1};
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5)--(6); \draw[active_edge] (6)--(1);
+}{
+    \item 1
+    \item 2
+    \item 3 .. 6
+    \item \textbf{1} (Stuck!)
+}{
+    \textbf{Step 2:} Returned to Node 1.
+    Node 1 has no unused edges. 
+    \textbf{circuit Detected.}
+}
+
+% ---------------------------------------------------------
+% STEP 3: SCANNING FOR UNUSED EDGES
+% ---------------------------------------------------------
+\hiergraph{
+    % The outer loop is found, so we revert it to 'base' style 
+    % but maybe colored to show it is in the stack.
+    % Let's keep them active but highlight Node 2.
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5)--(6); \draw[active_edge] (6)--(1);
+    
+    \node[current] at (2) {2};
+}{
+    \item 1
+    \item \textbf{2} $\leftarrow$ Check
+    \item 3 .. 6 .. 1
+}{
+    \textbf{Step 3:} Scan the path for nodes with unused edges.
+    \textbf{Node 2} still has neighbors ($2 \to 5$).
+}
+
+% ---------------------------------------------------------
+% STEP 4: STARTING THE SUB-circuit
+% ---------------------------------------------------------
+\hiergraph{
+    % Previous loop
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5)--(6); \draw[active_edge] (6)--(1);
+    
+    % New Edge
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \node[current] at (5) {5};
+}{
+    \item 1
+    \item 2
+    \item \color{red} $\hookrightarrow$ 5
+    \item \color{black} 3 .. 6 .. 1
+}{
+    \textbf{Step 4:} Start a new detour from Node 2.
+    Push $2 \to 5$ onto the stack at the insertion point.
+}
+
+% ---------------------------------------------------------
+% STEP 5: CLOSING THE SUB-circuit & SPLINE
+% ---------------------------------------------------------
+\hiergraph{
+    % Previous loop
+    \draw[active_edge] (1)--(2); \draw[active_edge] (2)--(3); \draw[active_edge] (3)--(4);
+    \draw[active_edge] (4)--(5); \draw[active_edge] (5)--(6); \draw[active_edge] (6)--(1);
+    
+    % Sub circuit Completed
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[red_arrow] (5) to[bend left=20] (2);
+    \node[current] at (2) {2};
+}{
+    \item 1
+    \item 2
+    \item \color{red} $\hookrightarrow$ 5
+    \item \color{red} $\hookrightarrow$ 2 (Closed)
+    \item \color{black} 3 .. 6 .. 1
+}{
+    \textbf{Step 5:} Sub-circuit closed ($5 \to 2$).
+    Node 2 has no more edges.
+    \textbf{Result:} circuits are spliced together.
+}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{The Problem}
+    
+    \vspace{1cm}
+    \Large
+    We are storing the \textbf{entire path} in the stack.
+    
+    \vspace{0.5em}
+    Space: $O(m)$ words.
+    
+    \vspace{1em}
+    \small Can we do it with $O(n)$ (just vertices)?
+\end{frame}
+
+% =============================================================================
+% 4. SPACE EFFICIENT (THE PAPER)
+% =============================================================================
+
+\section{Space-Efficient Hierholzer}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{The Solution: Reverse Search}
+    
+    \vspace{0.5em}
+    \Large Ismaili Alaoui, Plump \& Wild (2026)\,\cite{IsmailiAlaoui2026}
+\end{frame}
+
+\begin{frame}{The Core Intuition: The "Save for Last" Rule}
+    \centering
+    How do we ensure we visit every sub-circuit without a stack?
+
+    \pause
+    
+    \vspace{1em}
+    \begin{tikzpicture}[scale=1]
+        \node[vertex] (u) at (0,0) {u};
+        \node[vertex, dashed] (p) at (0, 2) {p};
+        
+        \node[vertex] (c1) at (-2, -1) {a};
+        \node[vertex] (c2) at (0, -2) {b};
+        \node[vertex] (c3) at (2, -1) {c};
+        
+        % The Parent Edge (Red)
+        \draw[red_arrow] (u) -- node[right, font=\bfseries\small] {Red Edge (The Exit)} (p);
+        
+        % The circuit Edges (Green)
+        \draw[green_arrow] (u) -- node[left, font=\scriptsize] {1. Explore} (c1);
+        \draw[green_arrow] (u) -- node[left, font=\scriptsize] {2. Explore} (c2);
+        \draw[green_arrow] (u) -- node[right, font=\scriptsize] {3. Explore} (c3);
+        
+        % Curved arrows showing loops
+        \draw[->, gray, dashed] (c1) to[bend left] (u);
+        \draw[->, gray, dashed] (c2) to[bend left] (u);
+        \draw[->, gray, dashed] (c3) to[bend left] (u);
+        
+    \end{tikzpicture}
+    
+    \vspace{1em}
+    \begin{itemize}
+        \item The \textbf{Reverse Search} builds a ``Red Edge" pointing home for every node.
+        \item \textbf{The Rule:} You are \textbf{forbidden} from taking the Red Edge until all Green Edges are gone. This forces the algorithm to fully explore all local sub-circuits before returning to the parent.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Space Efficient Hierholzer (Pseudocode) \cite{IsmailiAlaoui2026}}
+\centering
+\tiny
+\begin{algorithm}[H]
+\SetKwInOut{Input}{Input}
+\SetKwInOut{Output}{Output}
+
+\Input{Graph $G$, Start Node $u$}
+\Output{Stream of Edges}
+
+\ForEach{$v \in V$}{ $B[v] \leftarrow \text{null}$; $\text{next}[v] \leftarrow 0$; $\text{vis}[v] \leftarrow \text{false}$; $\text{skip}[v] \leftarrow \text{false}$ }\;
+$\text{vis}[u] \leftarrow \text{true}$\;
+
+\While{true}{
+    \tcc{Phase 1: Reverse Search}
+    $found \leftarrow \text{false}$\;
+    \ForEach{$(v \to u)$ incoming}{
+        \If{$\neg \text{vis}[v]$}{
+            $B[v] \leftarrow u$; $\text{vis}[v] \leftarrow \text{true}$; $u \leftarrow v$; $found \leftarrow \text{true}$; \textbf{break}\;
+        }
+    }
+    \lIf{$found$}{ \textbf{continue} }
+    
+    \tcc{Phase 2: Forward}
+    \While{$\text{next}[u] < \deg(u)$}{
+        $w \leftarrow \text{adj}[u][\text{next}[u]]$; $\text{next}[u]\!+\!+$\;
+        \eIf{$w = B[u]$}{
+            $\text{skip}[u] \leftarrow \text{true}$\;
+        }{
+            output($u \to w$); $u \leftarrow w$; \textbf{goto} Start\;
+        }
+    }
+    
+    \tcc{Phase 3: Backtrack}
+    \If{$\text{skip}[u]$}{ output($u \to B[u]$); $u \leftarrow B[u]$ }
+    \Else{ \textbf{break} }
+}
+\caption{Space-Efficient Hierholzer}
+\end{algorithm}
+\end{frame}
+
+% --- NEW SLIDES: THE 4 ARRAYS ---
+
+\begin{frame}{Introducing the 4 Arrays}
+    \centering
+    Instead of a stack, we maintain state \textbf{per vertex}.
+    
+    \vspace{1em}
+    \begin{itemize}
+        \itemsep1em
+        \item \textbf{\texttt{B[v]} (Backtrack Pointer)}: 
+        Stores the "Parent" vertex that discovered $v$ in the reverse search. This forms a Spanning Tree.
+        \pause
+        
+        \item \textbf{\texttt{next[v]} (Progress Counter)}: 
+        Stores index of the next outgoing edge to process. Will take at most $\log m$ bits.
+        \pause
+        
+        \item \textbf{\texttt{visited[v]} (Discovery Flag)}: 
+        1 bit. Ensures we don't visit a node twice during the reverse tree-building phase.
+        \pause
+        
+        \item \textbf{\texttt{skipped[v]} (Constraint Flag)}: 
+        1 bit. Marks if we have temporarily skipped the "Red Edge" (parent edge) to process it last.
+    \end{itemize}
+\end{frame}
+
+
+% --- MACRO FOR PAPER WALKTHROUGH ---
+\newcommand{\paperstep}[6]{
+\begin{frame}{Space-Efficient Hierholzer Algorithm}
+    \begin{columns}
+    \column{0.58\textwidth}
+    \centering
+    \begin{tikzpicture}[scale=1.5]
+        \node[vertex] (1) at (0,2) {1}; \node[vertex] (2) at (2,2) {2}; \node[vertex] (3) at (4,2) {3};
+        \node[vertex] (6) at (0,0) {6}; \node[vertex] (5) at (2,0) {5}; \node[vertex] (4) at (4,0) {4};
+        
+        \begin{scope}[on background layer]
+            \draw[base_edge] (1)--(2); \draw[base_edge] (2)--(3); \draw[base_edge] (3)--(4);
+            \draw[base_edge] (4)--(5); \draw[base_edge] (5)--(6); \draw[base_edge] (6)--(1);
+            \draw[base_edge] (2) to[bend left=20] (5); \draw[base_edge] (5) to[bend left=20] (2);
+        \end{scope}
+        
+        #1
+    \end{tikzpicture}
+    
+    \vspace{0.6em}
+    \small #2
+    
+    \column{0.42\textwidth}
+    \centering
+    \small
+    \renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{|l|c|c|c|c|c|c|}
+        \hline
+        \textbf{v} & \textbf{1} & \textbf{2} & \textbf{3} & \textbf{4} & \textbf{5} & \textbf{6} \\
+        \hline
+        \textbf{B[v]} & #3 \\
+        \hline
+        \textbf{next[v]} & #4 \\
+        \hline
+        \textbf{visited[v]} & #5 \\
+        \hline
+        \textbf{skipped[v]} & #6 \\
+        \hline
+    \end{tabular}
+    \end{columns}
+\end{frame}
+}
+% 1. Start
+\paperstep{
+    \node[current] at (1) {1};
+}{Start at Node 1.}{
+    $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$
+}{
+    0 & 0 & 0 & 0 & 0 & 0
+}{
+    T & F & F & F & F & F
+}{
+    F & F & F & F & F & F
+}
+
+% 2. Reverse 1<-6
+\paperstep{
+    \node[current] at (6) {6};
+    \draw[red_arrow] (6)--(1);
+}{Reverse: $6 \to 1$. Set $B[6]=1$.}{
+    $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & 1
+}{
+    0 & 0 & 0 & 0 & 0 & 0
+}{
+    T & F & F & F & F & T
+}{
+    F & F & F & F & F & F
+}
+
+% 3. Reverse 6<-5
+\paperstep{
+    \node[current] at (5) {5};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+}{Reverse: $5 \to 6$. Set $B[5]=6$.}{
+    $\cdot$ & $\cdot$ & $\cdot$ & $\cdot$ & 6 & 1
+}{
+    0 & 0 & 0 & 0 & 0 & 0
+}{
+    T & F & F & F & T & T
+}{
+    F & F & F & F & F & F
+}
+
+% 4. Reverse 5<-2
+\paperstep{
+    \node[current] at (2) {2};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+}{Reverse: $2 \to 5$. Set $B[2]=5$.}{
+    $\cdot$ & 5 & $\cdot$ & $\cdot$ & 6 & 1
+}{
+    0 & 0 & 0 & 0 & 0 & 0
+}{
+    T & T & F & F & T & T
+}{
+    F & F & F & F & F & F
+}
+
+% 5. Forward Switch 1->2
+\paperstep{
+    \node[current] at (2) {2};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (1)--(2);
+}{Forward: $1 \to 2$. Output 1. Move to 2.}{
+    $\cdot$ & 5 & $\cdot$ & $\cdot$ & 6 & 1
+}{
+    1 & 0 & 0 & 0 & 0 & 0
+}{
+    T & T & F & F & T & T
+}{
+    F & F & F & F & F & F
+}
+
+% 6. At 2: Skip Parent
+\paperstep{
+    \node[current] at (2) {2};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+}{At 2: Edge $2 \to 5$ is Parent ($B[2]=5$). Skip!}{
+    $\cdot$ & 5 & $\cdot$ & $\cdot$ & 6 & 1
+}{
+    1 & 1 & 0 & 0 & 0 & 0
+}{
+    T & T & F & F & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 7. Inner circuit Discovery
+\paperstep{
+    \node[current] at (5) {5};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+}{At 2: Reverse Search logic triggers for inner circuit.}{
+    $\cdot$ & 5 & $\cdot$ & $\cdot$ & 6 & 1
+}{
+    1 & 1 & 0 & 0 & 0 & 0
+}{
+    T & T & F & F & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 8. Reverse 5<-4 (Inner)
+\paperstep{
+    \node[current] at (4) {4};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[red_arrow] (4)--(5);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+}{Reverse: $4 \to 5$. Set $B[5]=4$. (Inner Tree)}{
+    $\cdot$ & 5 & $\cdot$ & $\cdot$ & 4 & 1
+}{
+    1 & 1 & 0 & 0 & 0 & 0
+}{
+    T & T & F & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 9. Reverse 4<-3 (Inner)
+\paperstep{
+    \node[current] at (3) {3};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[red_arrow] (4)--(5);
+    \draw[red_arrow] (3)--(4);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+}{Reverse: $3 \to 4$. Set $B[4]=3$.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 1 & 0 & 0 & 0 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 10. Close Inner circuit 2->3
+\paperstep{
+    \node[current] at (2) {2};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[red_arrow] (4)--(5);
+    \draw[red_arrow] (3)--(4);
+    \draw[green_arrow] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+}{Forward: Found $2 \to 3$ (Green). Inner circuit Closed.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 1 & 0 & 0 & 0 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 11. Output 2->3
+\paperstep{
+    \node[current] at (3) {3};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[red_arrow] (4)--(5);
+    \draw[red_arrow] (3)--(4);
+    \draw[output_edge] (2)--(3); 
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+}{Forward: Output $2 \to 3$ (Output 2). Move to 3.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 0 & 0 & 0 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 12. Output 3->4
+\paperstep{
+    \node[current] at (4) {4};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[red_arrow] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+}{Forward: Output $3 \to 4$. Move to 4.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 0 & 0 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 13. Output 4->5
+\paperstep{
+    \node[current] at (5) {5};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[green_arrow] (5) to[bend left=20] (2);
+    \draw[output_edge] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+    \node[anchor=center, font=\small] at (3.15,0.25) {4};
+}{Forward: Output $4 \to 5$. Move to 5.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 1 & 0 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 14. Output 5->2
+\paperstep{
+    \node[current] at (2) {2};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[red_arrow] (2) to[bend left=20] (5);
+    \draw[output_edge] (5) to[bend left=20] (2);
+    \draw[output_edge] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+    \node[anchor=center, font=\small] at (3.15,0.25) {4};
+    \node[anchor=center, font=\small] at (1.5,1.15) {5};
+}{Forward: Output $5 \to 2$ (Green). Move to 2.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 1 & 1 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 15. Backtrack 2->5
+\paperstep{
+    \node[current] at (5) {5};
+    \draw[red_arrow] (6)--(1);
+    \draw[red_arrow] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[output_edge] (2) to[bend left=20] (5);
+    \draw[output_edge] (5) to[bend left=20] (2);
+    \draw[output_edge] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+    \node[anchor=center, font=\small] at (3.15,0.25) {4};
+    \node[anchor=center, font=\small] at (1.5,1.15) {5};
+    \node[anchor=center, font=\small] at (2.5,1.15) {6};
+}{Backtrack: Take skipped parent $2 \to 5$.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 1 & 1 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & F & F
+}
+
+% 16. Backtrack 5->6
+\paperstep{
+    \node[current] at (6) {6};
+    \draw[red_arrow] (6)--(1);
+    \draw[output_edge] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[output_edge] (2) to[bend left=20] (5);
+    \draw[output_edge] (5) to[bend left=20] (2);
+    \draw[output_edge] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+    \node[anchor=center, font=\small] at (3.15,0.25) {4};
+    \node[anchor=center, font=\small] at (1.5,1.15) {5};
+    \node[anchor=center, font=\small] at (2.5,1.15) {6};
+    \node[anchor=center, font=\small] at (1.15,0.25) {7};
+}{Backtrack: Take skipped parent $5 \to 6$.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 1 & 2 & 0
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & T & F
+}
+
+% 17. Backtrack 6->1
+\paperstep{
+    \node[current] at (1) {1};
+    \draw[output_edge] (6)--(1);
+    \draw[output_edge] (5)--(6);
+    \draw[output_edge] (1)--(2);
+    \draw[output_edge] (2) to[bend left=20] (5);
+    \draw[output_edge] (5) to[bend left=20] (2);
+    \draw[output_edge] (4)--(5);
+    \draw[output_edge] (3)--(4);
+    \draw[output_edge] (2)--(3);
+    \node[anchor=center, font=\small] at (1.15,2.25) {1};
+    \node[anchor=center, font=\small] at (3.15,2.25) {2};
+    \node[anchor=center, font=\small] at (4.15,1.15) {3};
+    \node[anchor=center, font=\small] at (3.15,0.25) {4};
+    \node[anchor=center, font=\small] at (1.5,1.15) {5};
+    \node[anchor=center, font=\small] at (2.5,1.15) {6};
+    \node[anchor=center, font=\small] at (1.15,0.25) {7};
+    \node[anchor=center, font=\small] at (0.25,1.15) {8};
+}{Backtrack: Take skipped parent $6 \to 1$. Done.}{
+    $\cdot$ & 5 & 2 & 3 & 4 & 1
+}{
+    1 & 2 & 1 & 1 & 2 & 1
+}{
+    T & T & T & T & T & T
+}{
+    F & T & F & F & T & T
+}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{Intuition: How the Algorithm Works}
+
+    \vspace{0.7cm}
+    \Large
+    \begin{itemize}
+        \item We first build the circuit \textbf{backwards} along the reverse tree:
+        \[
+            1 \;\; \xleftarrow{\text{reverse}} \;\; 6 \;\; \xleftarrow{} \;\; 5 \;\; \xleftarrow{} \;\; 2
+        \]
+        \item \textbf{Needle vertices} (like 2 here) mark where the forward traversal should resume.
+        \item During forward phase, edges are emitted \textbf{parent $\to$ child}:
+        \[
+            1 \;\; \to \;\; 2 \;\; \to \;\; 5 \;\; \to \;\; 6 \;\; \to \;\; 1
+        \]
+        \item We only store $B$ pointers $\rightarrow$ memory $O(n)$, no full stack needed.
+    \end{itemize}
+
+    \vspace{0.5cm}
+    \small
+    \textit{Needle vertices are like “handles” that let us unwind circuits incrementally without storing the full path.}
+\end{frame}
+
+
+% =============================================================================
+% 5. HYPERGRAPHS
+% =============================================================================
+
+\section{Hypergraphs}
+
+\begin{frame}
+    \centering
+    \Huge
+    \textbf{What about Hypergraphs?}
+\end{frame}
+
+\begin{frame}{Hypergraph Definitions}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{Standard Graph:} Edge connects 2 vertices.
+        
+        \vspace{1em}
+        \textbf{Hypergraph:} Hyperedge connects a \textit{set} of vertices.
+        
+        \vspace{1em}
+        \textit{Problem:} If you enter a hyperedge, where do you exit?
+        
+        \column{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}
+            \fill[blob, fill=orange] plot [smooth circuit] coordinates {(0,0) (2,0) (1,1.5)};
+            \node at (1,0.5) {$h_1$};
+            \node[vertex] at (0,0) {}; \node[vertex] at (2,0) {}; \node[vertex] at (1,1.5) {};
+        \end{tikzpicture}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Reduction}
+    \centering
+    Convert Hypergraph $H$ $\to$ Bipartite Graph $B(H)$.
+    
+    \vspace{1em}
+    \begin{tikzpicture}
+        \node[vertex] (u) at (0,0) {u};
+        \node[vertex] (v) at (2,0) {v};
+        \node[rectangle, draw=black, fill=orange!30, minimum size=20pt] (h) at (1,1.5) {h};
+        \draw[thick] (u)--(h); \draw[thick] (v)--(h);
+    \end{tikzpicture}
+    
+    \vspace{1em}
+    Solve on $B(H)$ using Space-Efficient Hierholzer.
+    Map edges back.
+\end{frame}
+
+\begin{frame}{Open Questions}
+    \centering
+    \begin{itemize}
+        \item Can we do $O(n)$ \textit{bits}?
+        \item Can we handle dynamic updates in polylog time?
+        \item Can we avoid the bipartite reduction for hypergraphs?
+    \end{itemize}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{References}
+    \printbibliography
+\end{frame}
+
+\end{document}

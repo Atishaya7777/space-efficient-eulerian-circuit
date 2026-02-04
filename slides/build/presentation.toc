@@ -1,0 +1,5 @@
+\beamer@sectionintoc {1}{Introduction}{1}{0}{1}
+\beamer@sectionintoc {2}{Fleury's Algorithm}{6}{0}{2}
+\beamer@sectionintoc {3}{Classical Hierholzer}{20}{0}{3}
+\beamer@sectionintoc {4}{Space-Efficient Hierholzer}{30}{0}{4}
+\beamer@sectionintoc {5}{Hypergraphs}{57}{0}{5}

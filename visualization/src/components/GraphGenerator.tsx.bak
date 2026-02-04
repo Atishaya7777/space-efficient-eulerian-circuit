@@ -1,0 +1,244 @@
+import { useState } from 'react';
+import colors from '../styles/colors';
+import { DirectedGraph } from '../core/Graph';
+import { generateRandomGraph, getTestCases } from '../core/GraphGenerator';
+
+interface GraphGeneratorProps {
+    onGraphGenerated: (graph: DirectedGraph) => void;
+    isMultigraph: boolean;
+}
+
+export default function GraphGenerator({ onGraphGenerated, isMultigraph }: GraphGeneratorProps) {
+    const [numVertices, setNumVertices] = useState('6');
+    const [density, setDensity] = useState('0.3');
+    const [maxMultiplicity, setMaxMultiplicity] = useState('3');
+    const [ensureEulerian, setEnsureEulerian] = useState(true);
+    const [selectedTestCase, setSelectedTestCase] = useState('');
+
+    const handleGenerate = () => {
+        const graph = generateRandomGraph({
+            numVertices: parseInt(numVertices),
+            edgeDensity: parseFloat(density),
+            isMultigraph,
+            maxMultiplicity: parseInt(maxMultiplicity),
+            ensureEulerian,
+        });
+        onGraphGenerated(graph);
+    };
+
+    const handleLoadTestCase = () => {
+        const testCases = getTestCases();
+        const testCase = testCases.find(tc => tc.name === selectedTestCase);
+        if (testCase) {
+            onGraphGenerated(testCase.graph);
+        }
+    };
+
+    const testCases = getTestCases();
+    const categorizedCases = testCases.reduce((acc, tc) => {
+        if (!acc[tc.category]) acc[tc.category] = [];
+        acc[tc.category].push(tc);
+        return acc;
+    }, {} as Record<string, typeof testCases>);
+
+    return (
+        <div style={styles.container}>
+            <h2 style={styles.title}>Graph Generator</h2>
+
+            <div style={styles.section}>
+                <h3 style={styles.sectionTitle}>Random Generation</h3>
+
+                <div style={styles.field}>
+                    <label style={styles.label}>Number of Vertices</label>
+                    <input
+                        type="number"
+                        value={numVertices}
+                        onChange={(e) => setNumVertices(e.target.value)}
+                        style={styles.input}
+                        min="2"
+                        max="50"
+                    />
+                </div>
+
+                <div style={styles.field}>
+                    <label style={styles.label}>Edge Density (0-1)</label>
+                    <input
+                        type="number"
+                        value={density}
+                        onChange={(e) => setDensity(e.target.value)}
+                        style={styles.input}
+                        min="0"
+                        max="1"
+                        step="0.1"
+                    />
+                </div>
+
+                {isMultigraph && (
+                    <div style={styles.field}>
+                        <label style={styles.label}>Max Multiplicity</label>
+                        <input
+                            type="number"
+                            value={maxMultiplicity}
+                            onChange={(e) => setMaxMultiplicity(e.target.value)}
+                            style={styles.input}
+                            min="1"
+                            max="10"
+                        />
+                    </div>
+                )}
+
+                <div style={styles.field}>
+                    <label style={styles.checkboxLabel}>
+                        <input
+                            type="checkbox"
+                            checked={ensureEulerian}
+                            onChange={(e) => setEnsureEulerian(e.target.checked)}
+                        />
+                        <span>Ensure Eulerian</span>
+                    </label>
+                </div>
+
+                <button onClick={handleGenerate} style={styles.generateButton}>
+                    Generate Random Graph
+                </button>
+            </div>
+
+            <div style={styles.divider} />
+
+            <div style={styles.section}>
+                <h3 style={styles.sectionTitle}>Test Cases</h3>
+
+                {Object.entries(categorizedCases).map(([category, cases]) => (
+                    <div key={category} style={styles.category}>
+                        <h4 style={styles.categoryTitle}>
+                            {category.charAt(0).toUpperCase() + category.slice(1)}
+                        </h4>
+                        <div style={styles.testCaseList}>
+                            {cases.map((tc) => (
+                                <button
+                                    key={tc.name}
+                                    onClick={() => {
+                                        setSelectedTestCase(tc.name);
+                                        onGraphGenerated(tc.graph);
+                                    }}
+                                    style={{
+                                        ...styles.testCaseButton,
+                                        ...(selectedTestCase === tc.name ? styles.testCaseButtonActive : {}),
+                                    }}
+                                >
+                                    <div style={styles.testCaseName}>{tc.name}</div>
+                                    <div style={styles.testCaseDesc}>{tc.description}</div>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+const styles: Record<string, React.CSSProperties> = {
+    container: {
+        backgroundColor: colors.background[25],
+        border: `2px solid ${colors.secondary[200]}`,
+        borderRadius: '8px',
+        padding: '20px',
+        marginBottom: '20px',
+    },
+    title: {
+        fontSize: '20px',
+        fontWeight: '600',
+        color: colors.primary.base,
+        marginBottom: '16px',
+    },
+    section: {
+        marginBottom: '16px',
+    },
+    sectionTitle: {
+        fontSize: '16px',
+        fontWeight: '600',
+        color: colors.text[800],
+        marginBottom: '12px',
+    },
+    field: {
+        marginBottom: '12px',
+    },
+    label: {
+        display: 'block',
+        fontSize: '14px',
+        color: colors.text[700],
+        marginBottom: '4px',
+    },
+    input: {
+        width: '100%',
+        padding: '8px 12px',
+        border: `1px solid ${colors.secondary[200]}`,
+        borderRadius: '4px',
+        fontSize: '14px',
+    },
+    checkboxLabel: {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        fontSize: '14px',
+        color: colors.text[800],
+        cursor: 'pointer',
+    },
+    generateButton: {
+        width: '100%',
+        padding: '10px',
+        backgroundColor: colors.tertiary.base,
+        color: colors.background[25],
+        border: 'none',
+        borderRadius: '4px',
+        fontSize: '14px',
+        fontWeight: '600',
+        cursor: 'pointer',
+        marginTop: '8px',
+    },
+    divider: {
+        height: '1px',
+        backgroundColor: colors.secondary[200],
+        margin: '20px 0',
+    },
+    category: {
+        marginBottom: '16px',
+    },
+    categoryTitle: {
+        fontSize: '14px',
+        fontWeight: '600',
+        color: colors.secondary.base,
+        marginBottom: '8px',
+        textTransform: 'uppercase',
+        letterSpacing: '0.5px',
+    },
+    testCaseList: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '8px',
+    },
+    testCaseButton: {
+        padding: '10px 12px',
+        backgroundColor: colors.background.base,
+        border: `1px solid ${colors.secondary[200]}`,
+        borderRadius: '4px',
+        cursor: 'pointer',
+        textAlign: 'left',
+        transition: 'all 0.2s',
+    },
+    testCaseButtonActive: {
+        backgroundColor: colors.secondary[50],
+        borderColor: colors.secondary.base,
+    },
+    testCaseName: {
+        fontSize: '14px',
+        fontWeight: '600',
+        color: colors.text.base,
+        marginBottom: '4px',
+    },
+    testCaseDesc: {
+        fontSize: '12px',
+        color: colors.text[700],
+    },
+};
